@@ -37,7 +37,7 @@ class ShiftReminderReceiver : BroadcastReceiver() {
                 val tomorrow = AppDate.today().plusDays(1)
                 val resolvedTomorrow = ShiftRepository.resolveDay(tomorrow, profile, overrides, configs)
 
-                val title = if (resolvedTomorrow.effectiveKind.isWorking) {
+                val title = if (resolvedTomorrow.isWorkingDay) {
                     "Ертең ауысым: ${resolvedTomorrow.effectiveKind.titleKk}"
                 } else {
                     "Ертеңгі күн: ${resolvedTomorrow.effectiveKind.titleKk}"

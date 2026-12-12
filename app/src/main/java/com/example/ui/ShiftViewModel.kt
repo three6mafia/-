@@ -8,6 +8,7 @@ import com.example.data.DayOverrideEntity
 import com.example.data.JumysDatabase
 import com.example.data.ShiftProfileEntity
 import com.example.data.ShiftRepository
+import com.example.model.AppAccentTheme
 import com.example.model.AppDate
 import com.example.model.MonthSummary
 import com.example.model.PresetShiftTemplates
@@ -67,6 +68,9 @@ data class ShiftUiState(
     val themePreference: ThemePreference
         get() = ThemePreference.entries.firstOrNull { it.name == settings.themePreference }
             ?: ThemePreference.SYSTEM
+
+    val accentTheme: AppAccentTheme
+        get() = AppAccentTheme.fromNameOrDefault(settings.accentThemeKey)
 }
 
 private data class LocalNavState(
@@ -149,7 +153,7 @@ class ShiftViewModel(application: Application) : AndroidViewModel(application) {
             .map { offset ->
                 ShiftRepository.resolveDay(today.plusDays(offset), activeProfile, overrides, configs)
             }
-            .firstOrNull { it.effectiveKind.isWorking }
+            .firstOrNull { it.isWorkingDay }
 
         val monthSummary = ShiftRepository.calculateMonthSummary(
             yearMonth = month,
@@ -427,6 +431,23 @@ class ShiftViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.updateSettings(
                 uiState.value.settings.copy(themePreference = preference.name)
+            )
+        }
+    }
+
+    fun updateAccentTheme(accent: AppAccentTheme) {
+        viewModelScope.launch {
+            repository.updateSettings(
+                uiState.value.settings.copy(accentThemeKey = accent.name)
+            )
+            navState.update { it.copy(snackbarMessage = "Негізгі түс жаңартылды") }
+        }
+    }
+
+    fun updateShowHoursInCalendar(showHours: Boolean) {
+        viewModelScope.launch {
+            repository.updateSettings(
+                uiState.value.settings.copy(showHoursInCalendar = showHours)
             )
         }
     }

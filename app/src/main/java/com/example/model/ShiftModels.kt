@@ -37,20 +37,118 @@ enum class SalaryMode(val titleKk: String, val unitKk: String) {
     }
 }
 
+enum class ShiftColorPreset(
+    val titleKk: String,
+    val lightContainerHex: Long,
+    val lightContentHex: Long,
+    val accentHex: Long,
+    val darkContainerHex: Long,
+    val darkContentHex: Long,
+) {
+    AMBER("Сары", 0xFFFEF3C7, 0xFF92400E, 0xFFF59E0B, 0xFF422C08, 0xFFFDE68A),
+    INDIGO("Қою көк", 0xFFE0E7FF, 0xFF3730A3, 0xFF4F46E5, 0xFF1F2256, 0xFFC7D2FE),
+    CRIMSON("Қызыл", 0xFFFFE4E6, 0xFF9F1239, 0xFFE11D48, 0xFF4C0D1E, 0xFFFECDD3),
+    EMERALD("Жасыл", 0xFFD1FAE5, 0xFF065F46, 0xFF059669, 0xFF083B2E, 0xFFA7F3D0),
+    ORANGE("Қызғылт сары", 0xFFFFEDD5, 0xFF9A3412, 0xFFEA580C, 0xFF471C07, 0xFFFED7AA),
+    SKY("Аспан көк", 0xFFE0F2FE, 0xFF075985, 0xFF0284C7, 0xFF0B324C, 0xFFBAE6FD),
+    ROSE("Алқызыл", 0xFFFCE7F3, 0xFF9D174D, 0xFFDB2777, 0xFF4D0D2A, 0xFFFBCFE8),
+    SLATE("Сұр", 0xFFEEF2F6, 0xFF475569, 0xFF64748B, 0xFF1E262E, 0xFFCBD5E1),
+    TEAL("Көгілдір", 0xFFCCFBF1, 0xFF115E59, 0xFF0D9488, 0xFF0D3B38, 0xFF99F6E4),
+    VIOLET("Күлгін", 0xFFEDE9FE, 0xFF5B21B6, 0xFF7C3AED, 0xFF2E1065, 0xFFDDD6FE),
+    LIME("Ашық жасыл", 0xFFECFCCB, 0xFF3F6212, 0xFF65A30D, 0xFF1A2E05, 0xFFD9F99D),
+    BLUE("Көк", 0xFFDBEAFE, 0xFF1E40AF, 0xFF2563EB, 0xFF172554, 0xFFBFDBFE);
+
+    companion object {
+        fun defaultFor(kind: ShiftKind): ShiftColorPreset = when (kind) {
+            ShiftKind.DAY -> AMBER
+            ShiftKind.NIGHT -> INDIGO
+            ShiftKind.FULL_24H -> CRIMSON
+            ShiftKind.REGULAR_8H -> EMERALD
+            ShiftKind.OVERTIME -> ORANGE
+            ShiftKind.VACATION -> SKY
+            ShiftKind.SICK_LEAVE -> ROSE
+            ShiftKind.OFF -> SLATE
+        }
+
+        fun fromNameOrDefault(name: String?, kind: ShiftKind): ShiftColorPreset =
+            entries.firstOrNull { it.name == name } ?: defaultFor(kind)
+    }
+}
+
+enum class ShiftIconPreset(val titleKk: String) {
+    SUN("Күн"),
+    MOON("Ай"),
+    CLOCK("Сағат"),
+    WORK("Жұмыс"),
+    OVERTIME("Үстеме"),
+    BEACH("Демалыс"),
+    HOSPITAL("Медицина"),
+    REST("Тынығу"),
+    STAR("Жұлдыз"),
+    BOLT("Энергия"),
+    COFFEE("Кофе"),
+    HOME("Үй"),
+    WRENCH("Техника"),
+    SHIELD("Күзет"),
+    TRUCK("Көлік"),
+    HEART("Жүрек");
+
+    companion object {
+        fun defaultFor(kind: ShiftKind): ShiftIconPreset = when (kind) {
+            ShiftKind.DAY -> SUN
+            ShiftKind.NIGHT -> MOON
+            ShiftKind.FULL_24H -> CLOCK
+            ShiftKind.REGULAR_8H -> WORK
+            ShiftKind.OVERTIME -> OVERTIME
+            ShiftKind.VACATION -> BEACH
+            ShiftKind.SICK_LEAVE -> HOSPITAL
+            ShiftKind.OFF -> REST
+        }
+
+        fun fromNameOrDefault(name: String?, kind: ShiftKind): ShiftIconPreset =
+            entries.firstOrNull { it.name == name } ?: defaultFor(kind)
+    }
+}
+
+enum class AppAccentTheme(
+    val titleKk: String,
+    val primaryLightHex: Long,
+    val containerLightHex: Long,
+    val onContainerLightHex: Long,
+    val primaryDarkHex: Long,
+    val containerDarkHex: Long,
+    val onContainerDarkHex: Long,
+) {
+    TEAL("Көгілдір", 0xFF0B6E6E, 0xFFCCEBE9, 0xFF002020, 0xFF4FD1C5, 0xFF004F4F, 0xFF9BF3EA),
+    BLUE("Көк", 0xFF1D4ED8, 0xFFDBEAFE, 0xFF1E3A8A, 0xFF60A5FA, 0xFF1E3A8A, 0xFFDBEAFE),
+    EMERALD("Жасыл", 0xFF047857, 0xFFD1FAE5, 0xFF064E3B, 0xFF34D399, 0xFF064E3B, 0xFFD1FAE5),
+    INDIGO("Индиго", 0xFF4338CA, 0xFFE0E7FF, 0xFF312E81, 0xFF818CF8, 0xFF312E81, 0xFFE0E7FF),
+    AMBER("Алтын", 0xFFB45309, 0xFFFEF3C7, 0xFF78350F, 0xFFFBBF24, 0xFF78350F, 0xFFFEF3C7),
+    ROSE("Алқызыл", 0xFFBE123C, 0xFFFFE4E6, 0xFF881337, 0xFFFB7185, 0xFF881337, 0xFFFFE4E6);
+
+    companion object {
+        fun fromNameOrDefault(name: String?): AppAccentTheme =
+            entries.firstOrNull { it.name == name } ?: TEAL
+    }
+}
+
 data class ShiftTypeTimeConfig(
     val shiftKind: ShiftKind,
     val startMin: Int,
     val endMin: Int,
     val breakMin: Int,
+    val colorPreset: ShiftColorPreset = ShiftColorPreset.defaultFor(shiftKind),
+    val iconPreset: ShiftIconPreset = ShiftIconPreset.defaultFor(shiftKind),
+    val isWorkingStatus: Boolean = shiftKind.isWorking,
 ) {
     val grossMinutes: Int
         get() = computeGrossMinutes(shiftKind, startMin, endMin)
 
     val netMinutes: Int
-        get() = if (!shiftKind.isWorking) 0 else max(0, grossMinutes - breakMin)
+        get() = if (!isWorkingStatus) 0 else max(0, grossMinutes - breakMin)
 
     val nightMinutes: Int
-        get() = if (!shiftKind.isWorking) 0 else computeNightMinutes(shiftKind, startMin, endMin, breakMin)
+        get() = if (!isWorkingStatus) 0 else computeNightMinutes(shiftKind, startMin, endMin, breakMin)
 }
 
 fun computeGrossMinutes(kind: ShiftKind, startMin: Int, endMin: Int): Int {
@@ -203,10 +301,24 @@ data class ResolvedDayShift(
     val extraOvertimeHours: Double,
     val note: String,
     val isManualOverride: Boolean,
+    val isWorkingDay: Boolean = effectiveKind.isWorking,
+    val colorPreset: ShiftColorPreset = ShiftColorPreset.defaultFor(effectiveKind),
+    val iconPreset: ShiftIconPreset = ShiftIconPreset.defaultFor(effectiveKind),
 ) {
+    val statusLabelKk: String
+        get() = when {
+            isWorkingDay -> "Жұмыс"
+            effectiveKind == ShiftKind.VACATION -> "Еңбек демалысы"
+            effectiveKind == ShiftKind.SICK_LEAVE -> "Аурухана"
+            else -> "Демалыс"
+        }
+
+    val statusShortLabelKk: String
+        get() = if (isWorkingDay) "Жұмыс" else "Демалыс"
+
     val baseWorkHours: Double
         get() {
-            if (!effectiveKind.isWorking) return 0.0
+            if (!isWorkingDay) return 0.0
             val gross = computeGrossMinutes(effectiveKind, startMin, endMin)
             return max(0, gross - breakMin) / 60.0
         }
@@ -216,12 +328,12 @@ data class ResolvedDayShift(
 
     val nightHours: Double
         get() {
-            if (!effectiveKind.isWorking) return 0.0
+            if (!isWorkingDay) return 0.0
             return computeNightMinutes(effectiveKind, startMin, endMin, breakMin) / 60.0
         }
 
     val timeRangeTextKk: String
-        get() = if (!effectiveKind.isWorking) {
+        get() = if (!isWorkingDay) {
             effectiveKind.titleKk
         } else {
             "${formatMinutesAsTime(startMin)} – ${formatMinutesAsTime(endMin)}"

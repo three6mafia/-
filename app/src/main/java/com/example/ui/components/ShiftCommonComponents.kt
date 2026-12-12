@@ -8,35 +8,52 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BeachAccess
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +61,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,20 +77,38 @@ import androidx.compose.ui.unit.dp
 import com.example.data.ShiftProfileEntity
 import com.example.model.AppDate
 import com.example.model.KazakhCalendarStrings
+import com.example.model.ShiftColorPreset
+import com.example.model.ShiftIconPreset
 import com.example.model.ShiftKind
-import com.example.model.YearMonth
+import com.example.model.ShiftTypeTimeConfig
+import com.example.model.formatMinutesAsTime
 import com.example.ui.theme.LocalShiftColors
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.toPalette
 
-fun shiftKindIcon(kind: ShiftKind): ImageVector = when (kind) {
-    ShiftKind.DAY -> Icons.Filled.WbSunny
-    ShiftKind.NIGHT -> Icons.Filled.NightsStay
-    ShiftKind.FULL_24H -> Icons.Filled.Schedule
-    ShiftKind.REGULAR_8H -> Icons.Filled.WorkOutline
-    ShiftKind.OVERTIME -> Icons.Filled.MoreTime
-    ShiftKind.VACATION -> Icons.Filled.BeachAccess
-    ShiftKind.SICK_LEAVE -> Icons.Filled.LocalHospital
-    ShiftKind.OFF -> Icons.Filled.SelfImprovement
+fun shiftIconVector(preset: ShiftIconPreset): ImageVector = when (preset) {
+    ShiftIconPreset.SUN -> Icons.Filled.WbSunny
+    ShiftIconPreset.MOON -> Icons.Filled.NightsStay
+    ShiftIconPreset.CLOCK -> Icons.Filled.Schedule
+    ShiftIconPreset.WORK -> Icons.Filled.WorkOutline
+    ShiftIconPreset.OVERTIME -> Icons.Filled.MoreTime
+    ShiftIconPreset.BEACH -> Icons.Filled.BeachAccess
+    ShiftIconPreset.HOSPITAL -> Icons.Filled.LocalHospital
+    ShiftIconPreset.REST -> Icons.Filled.SelfImprovement
+    ShiftIconPreset.STAR -> Icons.Filled.Star
+    ShiftIconPreset.BOLT -> Icons.Filled.Bolt
+    ShiftIconPreset.COFFEE -> Icons.Filled.LocalCafe
+    ShiftIconPreset.HOME -> Icons.Filled.Home
+    ShiftIconPreset.WRENCH -> Icons.Filled.Build
+    ShiftIconPreset.SHIELD -> Icons.Filled.Security
+    ShiftIconPreset.TRUCK -> Icons.Filled.LocalShipping
+    ShiftIconPreset.HEART -> Icons.Filled.Favorite
+}
+
+@Composable
+fun shiftKindIcon(kind: ShiftKind): ImageVector {
+    val preset = LocalShiftColors.current.iconForKind(kind)
+    return shiftIconVector(preset)
 }
 
 @Composable
@@ -156,6 +192,278 @@ fun PatternStripPreview(
                 modifier = Modifier.padding(start = 4.dp),
             )
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ShiftStyleAndTimeSheet(
+    configs: Map<ShiftKind, ShiftTypeTimeConfig>,
+    initialKind: ShiftKind = ShiftKind.DAY,
+    onSaveConfig: (ShiftTypeTimeConfig) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selectedKind by remember { mutableStateOf(initialKind) }
+    val currentConfig = configs[selectedKind] ?: ShiftTypeTimeConfig(
+        shiftKind = selectedKind,
+        startMin = selectedKind.defaultStartMin,
+        endMin = selectedKind.defaultEndMin,
+        breakMin = selectedKind.defaultBreakMin,
+    )
+
+    var selectedColor by remember(selectedKind, currentConfig) { mutableStateOf(currentConfig.colorPreset) }
+    var selectedIcon by remember(selectedKind, currentConfig) { mutableStateOf(currentConfig.iconPreset) }
+    var isWorkingStatus by remember(selectedKind, currentConfig) { mutableStateOf(currentConfig.isWorkingStatus) }
+    var startMin by remember(selectedKind, currentConfig) { mutableIntStateOf(currentConfig.startMin) }
+    var endMin by remember(selectedKind, currentConfig) { mutableIntStateOf(currentConfig.endMin) }
+    var breakMin by remember(selectedKind, currentConfig) { mutableIntStateOf(currentConfig.breakMin) }
+
+    var pickStart by remember { mutableStateOf(false) }
+    var pickEnd by remember { mutableStateOf(false) }
+
+    val isDark = LocalShiftColors.current.isDark
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                text = "Түстер мен белгішелерді баптау",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+
+            // Shift Kind Selector Row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ShiftKind.entries.forEach { kind ->
+                    val cfg = configs[kind]
+                    val palette = (cfg?.colorPreset ?: ShiftColorPreset.defaultFor(kind)).toPalette(isDark)
+                    val isSel = selectedKind == kind
+                    Surface(
+                        modifier = Modifier
+                            .testTag("style_kind_${kind.name}")
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { selectedKind = kind },
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.container,
+                        border = if (isSel) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = shiftIconVector(cfg?.iconPreset ?: ShiftIconPreset.defaultFor(kind)),
+                                contentDescription = null,
+                                tint = palette.content,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = kind.titleKk,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.content,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
+            // Status toggle: Жұмыс / Демалыс
+            Text(
+                text = "Күн мәртебесі",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = isWorkingStatus,
+                    onClick = { isWorkingStatus = true },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    modifier = Modifier.testTag("status_toggle_work"),
+                ) {
+                    Text("Жұмыс")
+                }
+                SegmentedButton(
+                    selected = !isWorkingStatus,
+                    onClick = { isWorkingStatus = false },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    modifier = Modifier.testTag("status_toggle_rest"),
+                ) {
+                    Text("Демалыс")
+                }
+            }
+
+            // Color Picker Grid
+            Text(
+                text = "Түсін таңдаңыз",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ShiftColorPreset.entries.forEach { preset ->
+                    val pal = preset.toPalette(isDark)
+                    val isSel = selectedColor == preset
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("color_swatch_${preset.name}")
+                            .clip(CircleShape)
+                            .background(pal.container)
+                            .border(
+                                width = if (isSel) 2.5.dp else 1.dp,
+                                color = if (isSel) MaterialTheme.colorScheme.primary else pal.accent,
+                                shape = CircleShape,
+                            )
+                            .clickable { selectedColor = preset },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isSel) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = preset.titleKk,
+                                tint = pal.content,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(pal.accent)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Icon Picker Grid
+            Text(
+                text = "Белгішені таңдаңыз",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            val previewPalette = selectedColor.toPalette(isDark)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ShiftIconPreset.entries.forEach { iconPreset ->
+                    val isSel = selectedIcon == iconPreset
+                    Surface(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("icon_option_${iconPreset.name}")
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { selectedIcon = iconPreset },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSel) previewPalette.container else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = if (isSel) BorderStroke(2.dp, previewPalette.accent) else null,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = shiftIconVector(iconPreset),
+                                contentDescription = iconPreset.titleKk,
+                                tint = if (isSel) previewPalette.content else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isWorkingStatus) {
+                Text(
+                    text = "Стандартты уақыты",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { pickStart = true },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Басы: ${formatMinutesAsTime(startMin)}")
+                    }
+                    OutlinedButton(
+                        onClick = { pickEnd = true },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Соңы: ${formatMinutesAsTime(endMin)}")
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Үзіліс: $breakMin мин", style = MaterialTheme.typography.bodyMedium)
+                    Row {
+                        TextButton(
+                            onClick = { breakMin = (breakMin - 15).coerceAtLeast(0) },
+                            contentPadding = PaddingValues(0.dp),
+                        ) { Text("-15") }
+                        TextButton(
+                            onClick = { breakMin = (breakMin + 15).coerceAtMost(180) },
+                            contentPadding = PaddingValues(0.dp),
+                        ) { Text("+15") }
+                    }
+                }
+            }
+
+            Button(
+                onClick = {
+                    onSaveConfig(
+                        currentConfig.copy(
+                            startMin = startMin,
+                            endMin = endMin,
+                            breakMin = breakMin,
+                            colorPreset = selectedColor,
+                            iconPreset = selectedIcon,
+                            isWorkingStatus = isWorkingStatus,
+                        )
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("save_shift_style_btn"),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text("${selectedKind.titleKk} баптауын сақтау")
+            }
+        }
+    }
+
+    if (pickStart) {
+        KazakhTimePickerDialog(
+            initialMinutes = startMin,
+            titleKk = "Басталу уақыты",
+            onConfirm = { startMin = it; pickStart = false },
+            onDismiss = { pickStart = false },
+        )
+    }
+    if (pickEnd) {
+        KazakhTimePickerDialog(
+            initialMinutes = endMin,
+            titleKk = "Аяқталу уақыты",
+            onConfirm = { endMin = it; pickEnd = false },
+            onDismiss = { pickEnd = false },
+        )
     }
 }
 

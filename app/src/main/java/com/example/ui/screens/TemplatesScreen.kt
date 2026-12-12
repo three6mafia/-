@@ -687,10 +687,15 @@ private fun UpcomingSevenDaysPreview(
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
                         color = palette.content,
                     )
+                    Icon(
+                        imageVector = shiftKindIcon(kind),
+                        contentDescription = kind.titleKk,
+                        tint = palette.content,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Text(
-                        text = kind.shortCodeKk,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = MonoFontFamily,
+                        text = if (kind.isWorking) "Жұмыс" else "Дем.",
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Bold,
                         ),
                         color = palette.content,

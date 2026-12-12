@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Today
@@ -45,6 +46,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,12 +74,15 @@ import com.example.model.AppDate
 import com.example.model.KazakhCalendarStrings
 import com.example.model.ResolvedDayShift
 import com.example.model.ShiftKind
+import com.example.model.ShiftTypeTimeConfig
 import com.example.model.YearMonth
 import com.example.model.formatHoursCompact
 import com.example.model.formatMinutesAsTime
 import com.example.ui.ShiftUiState
 import com.example.ui.components.KazakhTimePickerDialog
 import com.example.ui.components.ShiftKindPill
+import com.example.ui.components.ShiftStyleAndTimeSheet
+import com.example.ui.components.shiftIconVector
 import com.example.ui.components.shiftKindIcon
 import com.example.ui.formatTenge
 import com.example.ui.theme.LocalShiftColors
@@ -95,10 +102,12 @@ fun CalendarScreen(
     onDismissDaySheet: () -> Unit,
     onSaveDayOverride: (AppDate, ShiftKind?, Int?, Int?, Int?, Double, String) -> Unit,
     onResetDayToTemplate: (AppDate) -> Unit,
+    onUpdateShiftTypeConfig: (ShiftTypeTimeConfig) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val activeProfile = state.activeProfile
     val scrollState = rememberScrollState()
+    var styleSheetKind by remember { mutableStateOf<ShiftKind?>(null) }
 
     Column(
         modifier = modifier
@@ -238,19 +247,38 @@ fun CalendarScreen(
                 onJumpToToday = onJumpToToday,
             )
 
-            // Calendar Grid Card
+            // Calendar Grid Card (Bottom of cells shows Icon + Жұмыс / Демалыс)
             CalendarMonthGrid(
                 displayedMonth = state.displayedMonth,
                 today = state.today,
                 daysResolved = state.monthDaysResolved,
+                showHoursInCells = state.settings.showHoursInCalendar,
                 onDayClick = onDayClick,
             )
 
-            // Monthly Quick Summary Strip
+            // Bottom Quick Action Row: Customize Colors & Icons + Work/Rest quick chips
+            BottomWorkRestAndStyleBar(
+                isPaintMode = state.isPaintMode,
+                selectedBrush = state.paintBrushKind,
+                onQuickMarkWork = {
+                    if (!state.isPaintMode) onTogglePaintMode()
+                    onSelectPaintBrush(ShiftKind.REGULAR_8H)
+                },
+                onQuickMarkRest = {
+                    if (!state.isPaintMode) onTogglePaintMode()
+                    onSelectPaintBrush(ShiftKind.OFF)
+                },
+                onOpenStyleCustomizer = {
+                    styleSheetKind = state.todayResolved?.effectiveKind ?: ShiftKind.DAY
+                },
+            )
+
+            // Monthly Summary Strip (Жұмыс, Демалыс, Түнгі, Табыс)
             state.monthSummary?.let { summary ->
+                val restDays = summary.offDaysCount + summary.vacationDaysCount + summary.sickDaysCount
                 MonthlyQuickSummaryCard(
                     workDays = summary.workDaysCount,
-                    totalHours = summary.totalWorkHours,
+                    restDays = restDays,
                     nightHours = summary.nightHours,
                     earningsTenge = summary.netEarningsTenge,
                 )
@@ -274,10 +302,27 @@ fun CalendarScreen(
             defaultConfigForTemplate = state.shiftTypeConfigs[resolved.templateKind],
             hasCustomOverride = state.overrides[selectedDate.epochDay] != null,
             onDismiss = onDismissDaySheet,
+            onOpenStyleEditor = { kind ->
+                onDismissDaySheet()
+                styleSheetKind = kind
+            },
             onSave = { kind, startMin, endMin, breakMin, extraOt, note ->
                 onSaveDayOverride(selectedDate, kind, startMin, endMin, breakMin, extraOt, note)
             },
             onResetToTemplate = { onResetDayToTemplate(selectedDate) },
+        )
+    }
+
+    val sheetKind = styleSheetKind
+    if (sheetKind != null) {
+        ShiftStyleAndTimeSheet(
+            configs = state.shiftTypeConfigs,
+            initialKind = sheetKind,
+            onSaveConfig = { updated ->
+                onUpdateShiftTypeConfig(updated)
+                styleSheetKind = null
+            },
+            onDismiss = { styleSheetKind = null },
         )
     }
 }
@@ -325,7 +370,7 @@ private fun TodayHeroCard(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = todayShift.effectiveKind.titleKk,
+                        text = "${todayShift.statusLabelKk} · ${todayShift.effectiveKind.titleKk}",
                         style = MaterialTheme.typography.headlineSmall,
                         color = palette.content,
                         fontWeight = FontWeight.Bold,
@@ -340,7 +385,7 @@ private fun TodayHeroCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = shiftKindIcon(todayShift.effectiveKind),
+                        imageVector = shiftIconVector(todayShift.iconPreset),
                         contentDescription = todayShift.effectiveKind.titleKk,
                         tint = palette.content,
                         modifier = Modifier.size(26.dp),
@@ -354,10 +399,10 @@ private fun TodayHeroCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (todayShift.effectiveKind.isWorking) {
+                    text = if (todayShift.isWorkingDay) {
                         "${todayShift.timeRangeTextKk} · ${formatHoursCompact(todayShift.totalWorkHours)} сағ"
                     } else {
-                        "Демалыс күні · Демалыңыз"
+                        "Демалыс күні · Тынығыңыз"
                     },
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFamily = MonoFontFamily,
@@ -366,11 +411,11 @@ private fun TodayHeroCard(
                     color = palette.content,
                 )
 
-                if (nextWorkingShift != null && !todayShift.effectiveKind.isWorking) {
+                if (nextWorkingShift != null && !todayShift.isWorkingDay) {
                     val daysUntil = (nextWorkingShift.date.epochDay - todayShift.date.epochDay).toInt()
                     val countdownText = when (daysUntil) {
-                        1 -> "Ертең ауысым"
-                        else -> "$daysUntil күннен кейін ауысым"
+                        1 -> "Ертең жұмыс"
+                        else -> "$daysUntil күннен кейін жұмыс"
                     }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
@@ -435,7 +480,7 @@ private fun QuickPaintBar(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Күнді басып ауысымды жылдам белгілеңіз:",
+                text = "Күнді басып жұмыс/демалысты жылдам белгілеңіз:",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontWeight = FontWeight.SemiBold,
@@ -450,15 +495,23 @@ private fun QuickPaintBar(
                     FilterChip(
                         selected = selected,
                         onClick = { onSelectBrush(kind) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = shiftKindIcon(kind),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
                         label = {
                             Text(
-                                text = "${kind.shortCodeKk} · ${kind.titleKk}",
+                                text = kind.titleKk,
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = palette.container,
                             selectedLabelColor = palette.content,
+                            selectedLeadingIconColor = palette.content,
                         ),
                     )
                 }
@@ -559,6 +612,7 @@ private fun CalendarMonthGrid(
     displayedMonth: YearMonth,
     today: AppDate,
     daysResolved: List<ResolvedDayShift>,
+    showHoursInCells: Boolean,
     onDayClick: (AppDate) -> Unit,
 ) {
     val shiftColors = LocalShiftColors.current
@@ -613,7 +667,7 @@ private fun CalendarMonthGrid(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(62.dp)
+                                    .height(66.dp)
                                     .testTag("calendar_day_${resolved.date.day}")
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(palette.container)
@@ -633,11 +687,13 @@ private fun CalendarMonthGrid(
                                         }
                                     )
                                     .clickable { onDayClick(resolved.date) }
-                                    .padding(horizontal = 4.dp, vertical = 5.dp),
+                                    .padding(horizontal = 2.dp, vertical = 4.dp),
                             ) {
                                 // Top Row: Day number + indicator dots
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 2.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -674,36 +730,42 @@ private fun CalendarMonthGrid(
                                     }
                                 }
 
-                                // Bottom: Shift short code & hours
+                                // Bottom: Custom Icon + "Жұмыс" / "Демалыс" (or hours if enabled)
                                 Column(
                                     modifier = Modifier.align(Alignment.BottomCenter),
                                     horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(1.dp),
                                 ) {
+                                    Icon(
+                                        imageVector = shiftIconVector(resolved.iconPreset),
+                                        contentDescription = resolved.statusLabelKk,
+                                        tint = palette.content,
+                                        modifier = Modifier.size(17.dp),
+                                    )
                                     Text(
-                                        text = resolved.effectiveKind.shortCodeKk,
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontFamily = MonoFontFamily,
+                                        text = if (showHoursInCells) {
+                                            if (resolved.isWorkingDay) {
+                                                "${formatHoursCompact(resolved.totalWorkHours)}с"
+                                            } else {
+                                                resolved.statusShortLabelKk
+                                            }
+                                        } else {
+                                            resolved.statusShortLabelKk
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
+                                            fontSize = 8.5.sp,
+                                            letterSpacing = (-0.2).sp,
                                         ),
                                         color = palette.content,
                                         maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Clip,
                                     )
-                                    if (resolved.effectiveKind.isWorking) {
-                                        Text(
-                                            text = "${formatHoursCompact(resolved.totalWorkHours)}с",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontFamily = MonoFontFamily,
-                                                fontSize = 9.sp,
-                                            ),
-                                            color = palette.content.copy(alpha = 0.8f),
-                                            maxLines = 1,
-                                        )
-                                    }
                                 }
                             }
                         } else {
-                            Spacer(modifier = Modifier.weight(1f).height(62.dp))
+                            Spacer(modifier = Modifier.weight(1f).height(66.dp))
                         }
                     }
                 }
@@ -713,9 +775,132 @@ private fun CalendarMonthGrid(
 }
 
 @Composable
+private fun BottomWorkRestAndStyleBar(
+    isPaintMode: Boolean,
+    selectedBrush: ShiftKind?,
+    onQuickMarkWork: () -> Unit,
+    onQuickMarkRest: () -> Unit,
+    onOpenStyleCustomizer: () -> Unit,
+) {
+    val shiftColors = LocalShiftColors.current
+    val workPalette = shiftColors.forKind(ShiftKind.REGULAR_8H)
+    val restPalette = shiftColors.forKind(ShiftKind.OFF)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .testTag("bottom_mark_work_btn")
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onQuickMarkWork),
+            shape = RoundedCornerShape(14.dp),
+            color = workPalette.container,
+            border = if (isPaintMode && selectedBrush == ShiftKind.REGULAR_8H) {
+                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            } else {
+                BorderStroke(1.dp, workPalette.accent.copy(alpha = 0.35f))
+            },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = shiftKindIcon(ShiftKind.REGULAR_8H),
+                    contentDescription = null,
+                    tint = workPalette.content,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "Жұмыс",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = workPalette.content,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .testTag("bottom_mark_rest_btn")
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onQuickMarkRest),
+            shape = RoundedCornerShape(14.dp),
+            color = restPalette.container,
+            border = if (isPaintMode && selectedBrush == ShiftKind.OFF) {
+                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            } else {
+                BorderStroke(1.dp, restPalette.accent.copy(alpha = 0.35f))
+            },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = shiftKindIcon(ShiftKind.OFF),
+                    contentDescription = null,
+                    tint = restPalette.content,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "Демалыс",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = restPalette.content,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .weight(1.25f)
+                .testTag("open_style_customizer_btn")
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenStyleCustomizer),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Palette,
+                    contentDescription = "Түс пен белгіше",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "Түс / Белгіше",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun MonthlyQuickSummaryCard(
     workDays: Int,
-    totalHours: Double,
+    restDays: Int,
     nightHours: Double,
     earningsTenge: Double,
 ) {
@@ -731,8 +916,8 @@ private fun MonthlyQuickSummaryCard(
                 .padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            MiniStatCol(label = "Ауысым", value = "$workDays күн")
-            MiniStatCol(label = "Сағат", value = "${formatHoursCompact(totalHours)} с")
+            MiniStatCol(label = "Жұмыс", value = "$workDays күн")
+            MiniStatCol(label = "Демалыс", value = "$restDays күн")
             MiniStatCol(label = "Түнгі", value = "${formatHoursCompact(nightHours)} с")
             MiniStatCol(label = "Табыс", value = formatTenge(earningsTenge), highlight = true)
         }
@@ -771,9 +956,10 @@ private fun MiniStatCol(
 @Composable
 private fun DayDetailBottomSheet(
     resolved: ResolvedDayShift,
-    defaultConfigForTemplate: com.example.model.ShiftTypeTimeConfig?,
+    defaultConfigForTemplate: ShiftTypeTimeConfig?,
     hasCustomOverride: Boolean,
     onDismiss: () -> Unit,
+    onOpenStyleEditor: (ShiftKind) -> Unit,
     onSave: (ShiftKind?, Int?, Int?, Int?, Double, String) -> Unit,
     onResetToTemplate: () -> Unit,
 ) {
@@ -818,10 +1004,59 @@ private fun DayDetailBottomSheet(
 
             HorizontalDivider()
 
+            // Quick Жұмыс / Демалыс switch
             Text(
-                text = "Осы күнге ауысым түрін таңдаңыз",
+                text = "Күн күйін таңдаңыз: Жұмыс / Демалыс",
                 style = MaterialTheme.typography.titleSmall,
             )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = selectedKind.isWorking,
+                    onClick = {
+                        if (!selectedKind.isWorking) {
+                            selectedKind = ShiftKind.DAY
+                            startMin = ShiftKind.DAY.defaultStartMin
+                            endMin = ShiftKind.DAY.defaultEndMin
+                            breakMin = ShiftKind.DAY.defaultBreakMin
+                        }
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                ) {
+                    Text("Жұмыс")
+                }
+                SegmentedButton(
+                    selected = !selectedKind.isWorking,
+                    onClick = {
+                        selectedKind = ShiftKind.OFF
+                        startMin = 0
+                        endMin = 0
+                        breakMin = 0
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                ) {
+                    Text("Демалыс")
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Ауысым түрі",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                TextButton(onClick = { onOpenStyleEditor(selectedKind) }) {
+                    Icon(
+                        imageVector = Icons.Filled.Palette,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Түс пен белгіше")
+                }
+            }
 
             // 2-row grid of ShiftKind chips
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

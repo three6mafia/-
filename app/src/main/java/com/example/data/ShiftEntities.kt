@@ -3,6 +3,7 @@ package com.example.data
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.example.model.AppAccentTheme
 import com.example.model.SalaryMode
 import com.example.model.ShiftKind
 import com.example.ui.theme.ThemePreference
@@ -54,6 +55,9 @@ data class ShiftTypeConfigEntity(
     val startMin: Int,
     val endMin: Int,
     val breakMin: Int,
+    val colorKey: String? = null,
+    val iconKey: String? = null,
+    val isWorkingOverride: Boolean? = null,
 )
 
 @Entity(tableName = "app_settings")
@@ -63,4 +67,6 @@ data class AppSettingsEntity(
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0,
+    val accentThemeKey: String = AppAccentTheme.TEAL.name,
+    val showHoursInCalendar: Boolean = false,
 )

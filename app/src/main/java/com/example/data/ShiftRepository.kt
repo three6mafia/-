@@ -5,6 +5,8 @@ import com.example.model.MonthSummary
 import com.example.model.PresetShiftTemplates
 import com.example.model.ResolvedDayShift
 import com.example.model.SalaryMode
+import com.example.model.ShiftColorPreset
+import com.example.model.ShiftIconPreset
 import com.example.model.ShiftKind
 import com.example.model.ShiftTypeTimeConfig
 import com.example.model.YearMonth
@@ -25,6 +27,9 @@ class ShiftRepository(private val dao: ShiftDao) {
                     startMin = kind.defaultStartMin,
                     endMin = kind.defaultEndMin,
                     breakMin = kind.defaultBreakMin,
+                    colorPreset = ShiftColorPreset.defaultFor(kind),
+                    iconPreset = ShiftIconPreset.defaultFor(kind),
+                    isWorkingStatus = kind.isWorking,
                 )
             }.toMutableMap()
             list.forEach { entity ->
@@ -34,6 +39,9 @@ class ShiftRepository(private val dao: ShiftDao) {
                     startMin = entity.startMin,
                     endMin = entity.endMin,
                     breakMin = entity.breakMin,
+                    colorPreset = ShiftColorPreset.fromNameOrDefault(entity.colorKey, kind),
+                    iconPreset = ShiftIconPreset.fromNameOrDefault(entity.iconKey, kind),
+                    isWorkingStatus = entity.isWorkingOverride ?: kind.isWorking,
                 )
             }
             map
@@ -78,6 +86,9 @@ class ShiftRepository(private val dao: ShiftDao) {
                         startMin = kind.defaultStartMin,
                         endMin = kind.defaultEndMin,
                         breakMin = kind.defaultBreakMin,
+                        colorKey = ShiftColorPreset.defaultFor(kind).name,
+                        iconKey = ShiftIconPreset.defaultFor(kind).name,
+                        isWorkingOverride = kind.isWorking,
                     )
                 )
             }
@@ -255,6 +266,9 @@ class ShiftRepository(private val dao: ShiftDao) {
                 startMin = config.startMin,
                 endMin = config.endMin,
                 breakMin = config.breakMin,
+                colorKey = config.colorPreset.name,
+                iconKey = config.iconPreset.name,
+                isWorkingOverride = config.isWorkingStatus,
             )
         )
     }
@@ -287,6 +301,9 @@ class ShiftRepository(private val dao: ShiftDao) {
                 startMin = effectiveKind.defaultStartMin,
                 endMin = effectiveKind.defaultEndMin,
                 breakMin = effectiveKind.defaultBreakMin,
+                colorPreset = ShiftColorPreset.defaultFor(effectiveKind),
+                iconPreset = ShiftIconPreset.defaultFor(effectiveKind),
+                isWorkingStatus = effectiveKind.isWorking,
             )
 
             val startMin = override?.customStartMin ?: defaultConfig.startMin
@@ -312,6 +329,9 @@ class ShiftRepository(private val dao: ShiftDao) {
                 extraOvertimeHours = extraOvertime,
                 note = note,
                 isManualOverride = isManual,
+                isWorkingDay = defaultConfig.isWorkingStatus,
+                colorPreset = defaultConfig.colorPreset,
+                iconPreset = defaultConfig.iconPreset,
             )
         }
 
@@ -335,32 +355,36 @@ class ShiftRepository(private val dao: ShiftDao) {
             var nightHours = 0.0
             var overtimeHours = 0.0
             var notesCount = 0
+            var overtimeShiftBaseHours = 0.0
+            var regularShiftBaseHours = 0.0
 
             for (day in 1..daysInMonth) {
                 val date = AppDate(yearMonth.year, yearMonth.month, day)
                 val resolved = resolveDay(date, profile, overrides, configs)
                 if (resolved.note.isNotBlank()) notesCount++
 
+                if (resolved.isWorkingDay) {
+                    workDays++
+                }
+
                 when (resolved.effectiveKind) {
-                    ShiftKind.DAY -> {
-                        workDays++; dayShifts++
-                    }
-                    ShiftKind.NIGHT -> {
-                        workDays++; nightShifts++
-                    }
-                    ShiftKind.FULL_24H -> {
-                        workDays++; full24Shifts++
-                    }
-                    ShiftKind.REGULAR_8H -> {
-                        workDays++; regular8Shifts++
-                    }
+                    ShiftKind.DAY -> dayShifts++
+                    ShiftKind.NIGHT -> nightShifts++
+                    ShiftKind.FULL_24H -> full24Shifts++
+                    ShiftKind.REGULAR_8H -> regular8Shifts++
                     ShiftKind.OVERTIME -> {
-                        workDays++; overtimeShifts++
+                        overtimeShifts++
                         overtimeHours += resolved.baseWorkHours
                     }
                     ShiftKind.VACATION -> vacationDays++
                     ShiftKind.SICK_LEAVE -> sickDays++
-                    ShiftKind.OFF -> offDays++
+                    ShiftKind.OFF -> if (!resolved.isWorkingDay) offDays++
+                }
+
+                if (resolved.effectiveKind == ShiftKind.OVERTIME) {
+                    overtimeShiftBaseHours += resolved.baseWorkHours
+                } else if (resolved.isWorkingDay) {
+                    regularShiftBaseHours += resolved.baseWorkHours
                 }
 
                 totalHours += resolved.totalWorkHours
@@ -371,19 +395,6 @@ class ShiftRepository(private val dao: ShiftDao) {
             val salaryMode = SalaryMode.fromNameOrDefault(profile.salaryMode)
             val rate = profile.rateAmount
             val nightBonusFactor = (profile.nightMultiplier - 1.0).coerceAtLeast(0.0)
-            val overtimeBonusFactor = (profile.overtimeMultiplier - 1.0).coerceAtLeast(0.0)
-
-            var overtimeShiftBaseHours = 0.0
-            var regularShiftBaseHours = 0.0
-            for (day in 1..daysInMonth) {
-                val date = AppDate(yearMonth.year, yearMonth.month, day)
-                val resolved = resolveDay(date, profile, overrides, configs)
-                if (resolved.effectiveKind == ShiftKind.OVERTIME) {
-                    overtimeShiftBaseHours += resolved.baseWorkHours
-                } else if (resolved.effectiveKind.isWorking) {
-                    regularShiftBaseHours += resolved.baseWorkHours
-                }
-            }
 
             val baseGross = when (salaryMode) {
                 SalaryMode.HOURLY -> {

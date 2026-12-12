@@ -6,10 +6,14 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,13 +24,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
@@ -45,19 +52,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.model.AppAccentTheme
 import com.example.model.AppDate
 import com.example.model.ShiftKind
 import com.example.model.ShiftTypeTimeConfig
@@ -66,11 +74,13 @@ import com.example.model.formatMinutesAsTime
 import com.example.ui.ShiftUiState
 import com.example.ui.components.KazakhTimePickerDialog
 import com.example.ui.components.ShiftKindPill
+import com.example.ui.components.ShiftStyleAndTimeSheet
 import com.example.ui.components.shiftKindIcon
 import com.example.ui.theme.LocalShiftColors
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ThemePreference
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     state: ShiftUiState,
@@ -78,6 +88,8 @@ fun SettingsScreen(
     onRenameActiveProfile: (String) -> Unit,
     onUpdateShiftTypeConfig: (ShiftTypeTimeConfig) -> Unit,
     onUpdateThemePreference: (ThemePreference) -> Unit,
+    onUpdateAccentTheme: (AppAccentTheme) -> Unit,
+    onUpdateShowHoursInCalendar: (Boolean) -> Unit,
     onUpdateReminder: (Boolean, Int, Int) -> Unit,
     onOpenNoteDate: (AppDate) -> Unit,
     onShareSchedule: () -> Unit,
@@ -85,7 +97,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var showRenameDialog by remember { mutableStateOf(false) }
-    var editingShiftConfig by remember { mutableStateOf<ShiftTypeTimeConfig?>(null) }
+    var editingShiftKind by remember { mutableStateOf<ShiftKind?>(null) }
     var showReminderTimePicker by remember { mutableStateOf(false) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -187,7 +199,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Shift Type Default Hours Section
+            // Shift Types: Colors, Icons, Work/Rest & Hours
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -198,29 +210,33 @@ fun SettingsScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Palette,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Ауысым түстері, белгішелері мен уақыты",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                     Text(
-                        text = "Ауысым түрлерінің уақыты",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "Әр ауысым түріне стандартты басталу, аяқталу уақыты мен үзілісті орнатыңыз.",
+                        text = "Кез келген ауысымның түсін, белгішесін, уақытын және «Жұмыс» / «Демалыс» күйін өзгертіңіз.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
-                    listOf(
-                        ShiftKind.DAY,
-                        ShiftKind.NIGHT,
-                        ShiftKind.FULL_24H,
-                        ShiftKind.REGULAR_8H,
-                        ShiftKind.OVERTIME,
-                    ).forEach { kind ->
+                    ShiftKind.entries.forEach { kind ->
                         val cfg = state.shiftTypeConfigs[kind] ?: ShiftTypeTimeConfig(
-                            kind,
-                            kind.defaultStartMin,
-                            kind.defaultEndMin,
-                            kind.defaultBreakMin,
+                            shiftKind = kind,
+                            startMin = kind.defaultStartMin,
+                            endMin = kind.defaultEndMin,
+                            breakMin = kind.defaultBreakMin,
                         )
                         val palette = LocalShiftColors.current.forKind(kind)
                         Surface(
@@ -228,39 +244,54 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .testTag("edit_shift_cfg_${kind.name}")
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable { editingShiftConfig = cfg },
+                                .clickable { editingShiftKind = kind },
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            color = palette.container.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.3f)),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(
-                                    imageVector = shiftKindIcon(kind),
-                                    contentDescription = null,
-                                    tint = palette.accent,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(palette.container),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = shiftKindIcon(kind),
+                                        contentDescription = null,
+                                        tint = palette.content,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = kind.titleKk,
                                         style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.content,
                                     )
                                     Text(
-                                        text = "${formatMinutesAsTime(cfg.startMin)} – ${formatMinutesAsTime(cfg.endMin)} · үзіліс ${cfg.breakMin} мин",
+                                        text = if (cfg.isWorkingStatus) {
+                                            "Жұмыс · ${formatMinutesAsTime(cfg.startMin)} – ${formatMinutesAsTime(cfg.endMin)}"
+                                        } else {
+                                            "Демалыс · ${cfg.colorPreset.titleKk}"
+                                        },
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = palette.content.copy(alpha = 0.85f),
                                     )
                                 }
                                 Text(
-                                    text = "${formatHoursCompact(cfg.netMinutes / 60.0)} с",
+                                    text = if (cfg.isWorkingStatus) "${formatHoursCompact(cfg.netMinutes / 60.0)} с" else "Демалыс",
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontFamily = MonoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                     ),
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = palette.content,
                                 )
                             }
                         }
@@ -268,7 +299,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Reminder & Appearance Card
+            // Reminder & Appearance Card (Theme, Accent Color, Calendar Cell Mode)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -355,6 +386,70 @@ fun SettingsScreen(
                                 ),
                                 style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
                             )
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Күнтізбеде сағат санын көрсету",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                text = "Өшірулі болса, «Жұмыс» / «Демалыс» жазуы көрсетіледі",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.settings.showHoursInCalendar,
+                            onCheckedChange = onUpdateShowHoursInCalendar,
+                            modifier = Modifier.testTag("show_hours_in_calendar_switch"),
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    Text(
+                        text = "Қолданбаның негізгі түсі",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AppAccentTheme.entries.forEach { accent ->
+                            val isSelected = state.accentTheme == accent
+                            val swatchColor = Color(accent.primaryLightHex)
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .testTag("app_accent_${accent.name}")
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .border(
+                                        width = if (isSelected) 3.dp else 0.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                        shape = CircleShape,
+                                    )
+                                    .clickable { onUpdateAccentTheme(accent) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = accent.titleKk,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -491,15 +586,16 @@ fun SettingsScreen(
         )
     }
 
-    val cfgToEdit = editingShiftConfig
-    if (cfgToEdit != null) {
-        EditShiftTypeConfigDialog(
-            config = cfgToEdit,
-            onSave = { updated ->
-                editingShiftConfig = null
+    val editKind = editingShiftKind
+    if (editKind != null) {
+        ShiftStyleAndTimeSheet(
+            configs = state.shiftTypeConfigs,
+            initialKind = editKind,
+            onSaveConfig = { updated ->
+                editingShiftKind = null
                 onUpdateShiftTypeConfig(updated)
             },
-            onDismiss = { editingShiftConfig = null },
+            onDismiss = { editingShiftKind = null },
         )
     }
 
@@ -512,86 +608,6 @@ fun SettingsScreen(
                 onUpdateReminder(true, mins / 60, mins % 60)
             },
             onDismiss = { showReminderTimePicker = false },
-        )
-    }
-}
-
-@Composable
-private fun EditShiftTypeConfigDialog(
-    config: ShiftTypeTimeConfig,
-    onSave: (ShiftTypeTimeConfig) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var startMin by remember(config) { mutableIntStateOf(config.startMin) }
-    var endMin by remember(config) { mutableIntStateOf(config.endMin) }
-    var breakMin by remember(config) { mutableIntStateOf(config.breakMin) }
-    var pickStart by remember { mutableStateOf(false) }
-    var pickEnd by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("${config.shiftKind.titleKk} уақыты") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = { pickStart = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Басталуы: ${formatMinutesAsTime(startMin)}")
-                }
-                OutlinedButton(
-                    onClick = { pickEnd = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Аяқталуы: ${formatMinutesAsTime(endMin)}")
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Үзіліс: $breakMin мин")
-                    Row {
-                        TextButton(
-                            onClick = { breakMin = (breakMin - 15).coerceAtLeast(0) },
-                            contentPadding = PaddingValues(0.dp),
-                        ) { Text("-15") }
-                        TextButton(
-                            onClick = { breakMin = (breakMin + 15).coerceAtMost(180) },
-                            contentPadding = PaddingValues(0.dp),
-                        ) { Text("+15") }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onSave(config.copy(startMin = startMin, endMin = endMin, breakMin = breakMin))
-            }) {
-                Text("Сақтау")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Болдырмау")
-            }
-        },
-    )
-
-    if (pickStart) {
-        KazakhTimePickerDialog(
-            initialMinutes = startMin,
-            titleKk = "Басталу уақыты",
-            onConfirm = { startMin = it; pickStart = false },
-            onDismiss = { pickStart = false },
-        )
-    }
-    if (pickEnd) {
-        KazakhTimePickerDialog(
-            initialMinutes = endMin,
-            titleKk = "Аяқталу уақыты",
-            onConfirm = { endMin = it; pickEnd = false },
-            onDismiss = { pickEnd = false },
         )
     }
 }

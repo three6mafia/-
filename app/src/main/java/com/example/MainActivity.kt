@@ -114,7 +114,11 @@ fun JumysKestesiApp(
         }
     }
 
-    JumysKestesiTheme(themePreference = state.themePreference) {
+    JumysKestesiTheme(
+        themePreference = state.themePreference,
+        accentTheme = state.accentTheme,
+        shiftTypeConfigs = state.shiftTypeConfigs,
+    ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 600.dp
 
@@ -190,6 +194,7 @@ fun JumysKestesiApp(
                                     onDismissDaySheet = viewModel::dismissDaySheet,
                                     onSaveDayOverride = viewModel::saveDayOverride,
                                     onResetDayToTemplate = viewModel::resetDayToTemplate,
+                                    onUpdateShiftTypeConfig = viewModel::updateShiftTypeConfig,
                                 )
                                 MainTab.TEMPLATES -> TemplatesScreen(
                                     state = state,
@@ -208,6 +213,8 @@ fun JumysKestesiApp(
                                     onRenameActiveProfile = viewModel::renameActiveProfile,
                                     onUpdateShiftTypeConfig = viewModel::updateShiftTypeConfig,
                                     onUpdateThemePreference = viewModel::updateThemePreference,
+                                    onUpdateAccentTheme = viewModel::updateAccentTheme,
+                                    onUpdateShowHoursInCalendar = viewModel::updateShowHoursInCalendar,
                                     onUpdateReminder = viewModel::updateReminderSettings,
                                     onOpenNoteDate = { noteDate ->
                                         viewModel.selectTab(MainTab.CALENDAR)

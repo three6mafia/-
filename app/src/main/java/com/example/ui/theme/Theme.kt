@@ -12,7 +12,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.model.AppAccentTheme
+import com.example.model.ShiftColorPreset
+import com.example.model.ShiftIconPreset
 import com.example.model.ShiftKind
+import com.example.model.ShiftTypeTimeConfig
 
 @Immutable
 data class ShiftPalette(
@@ -21,58 +25,50 @@ data class ShiftPalette(
     val accent: Color,
 )
 
+fun ShiftColorPreset.toPalette(isDark: Boolean): ShiftPalette =
+    if (isDark) {
+        ShiftPalette(
+            container = Color(darkContainerHex),
+            content = Color(darkContentHex),
+            accent = Color(accentHex),
+        )
+    } else {
+        ShiftPalette(
+            container = Color(lightContainerHex),
+            content = Color(lightContentHex),
+            accent = Color(accentHex),
+        )
+    }
+
 @Immutable
 data class ShiftThemeColors(
-    val day: ShiftPalette,
-    val night: ShiftPalette,
-    val full24: ShiftPalette,
-    val regular8: ShiftPalette,
-    val overtime: ShiftPalette,
-    val vacation: ShiftPalette,
-    val sickLeave: ShiftPalette,
-    val dayOff: ShiftPalette,
+    val isDark: Boolean = false,
+    val palettes: Map<ShiftKind, ShiftPalette> = emptyMap(),
+    val icons: Map<ShiftKind, ShiftIconPreset> = emptyMap(),
 ) {
-    fun forKind(kind: ShiftKind): ShiftPalette = when (kind) {
-        ShiftKind.DAY -> day
-        ShiftKind.NIGHT -> night
-        ShiftKind.FULL_24H -> full24
-        ShiftKind.REGULAR_8H -> regular8
-        ShiftKind.OVERTIME -> overtime
-        ShiftKind.VACATION -> vacation
-        ShiftKind.SICK_LEAVE -> sickLeave
-        ShiftKind.OFF -> dayOff
-    }
+    val day: ShiftPalette get() = forKind(ShiftKind.DAY)
+    val night: ShiftPalette get() = forKind(ShiftKind.NIGHT)
+    val full24: ShiftPalette get() = forKind(ShiftKind.FULL_24H)
+    val regular8: ShiftPalette get() = forKind(ShiftKind.REGULAR_8H)
+    val overtime: ShiftPalette get() = forKind(ShiftKind.OVERTIME)
+    val vacation: ShiftPalette get() = forKind(ShiftKind.VACATION)
+    val sickLeave: ShiftPalette get() = forKind(ShiftKind.SICK_LEAVE)
+    val dayOff: ShiftPalette get() = forKind(ShiftKind.OFF)
+
+    fun forKind(kind: ShiftKind): ShiftPalette =
+        palettes[kind] ?: ShiftColorPreset.defaultFor(kind).toPalette(isDark)
+
+    fun iconForKind(kind: ShiftKind): ShiftIconPreset =
+        icons[kind] ?: ShiftIconPreset.defaultFor(kind)
 }
 
-private val LightShiftColors = ShiftThemeColors(
-    day = ShiftPalette(Color(0xFFFEF3C7), Color(0xFF92400E), Color(0xFFF59E0B)),
-    night = ShiftPalette(Color(0xFFE0E7FF), Color(0xFF3730A3), Color(0xFF4F46E5)),
-    full24 = ShiftPalette(Color(0xFFFFE4E6), Color(0xFF9F1239), Color(0xFFE11D48)),
-    regular8 = ShiftPalette(Color(0xFFD1FAE5), Color(0xFF065F46), Color(0xFF059669)),
-    overtime = ShiftPalette(Color(0xFFFFEDD5), Color(0xFF9A3412), Color(0xFFEA580C)),
-    vacation = ShiftPalette(Color(0xFFE0F2FE), Color(0xFF075985), Color(0xFF0284C7)),
-    sickLeave = ShiftPalette(Color(0xFFFCE7F3), Color(0xFF9D174D), Color(0xFFDB2777)),
-    dayOff = ShiftPalette(Color(0xFFEEF2F6), Color(0xFF475569), Color(0xFF94A3B8)),
-)
+val LocalShiftColors = staticCompositionLocalOf { ShiftThemeColors() }
 
-private val DarkShiftColors = ShiftThemeColors(
-    day = ShiftPalette(Color(0xFF422C08), Color(0xFFFDE68A), Color(0xFFFBBF24)),
-    night = ShiftPalette(Color(0xFF1F2256), Color(0xFFC7D2FE), Color(0xFF818CF8)),
-    full24 = ShiftPalette(Color(0xFF4C0D1E), Color(0xFFFECDD3), Color(0xFFFB7185)),
-    regular8 = ShiftPalette(Color(0xFF083B2E), Color(0xFFA7F3D0), Color(0xFF34D399)),
-    overtime = ShiftPalette(Color(0xFF471C07), Color(0xFFFED7AA), Color(0xFFFB923C)),
-    vacation = ShiftPalette(Color(0xFF0B324C), Color(0xFFBAE6FD), Color(0xFF38BDF8)),
-    sickLeave = ShiftPalette(Color(0xFF4D0D2A), Color(0xFFFBCFE8), Color(0xFFF472B6)),
-    dayOff = ShiftPalette(Color(0xFF1E262E), Color(0xFF94A3B8), Color(0xFF64748B)),
-)
-
-val LocalShiftColors = staticCompositionLocalOf { LightShiftColors }
-
-private val LightColorScheme = lightColorScheme(
-    primary = TealPrimaryLight,
+private fun buildLightColorScheme(accent: AppAccentTheme) = lightColorScheme(
+    primary = Color(accent.primaryLightHex),
     onPrimary = OnTealPrimaryLight,
-    primaryContainer = TealContainerLight,
-    onPrimaryContainer = OnTealContainerLight,
+    primaryContainer = Color(accent.containerLightHex),
+    onPrimaryContainer = Color(accent.onContainerLightHex),
     secondary = SlateSecondaryLight,
     onSecondary = OnSlateSecondaryLight,
     secondaryContainer = SlateContainerLight,
@@ -94,11 +90,11 @@ private val LightColorScheme = lightColorScheme(
     onErrorContainer = OnErrorContainerLight,
 )
 
-private val DarkColorScheme = darkColorScheme(
-    primary = TealPrimaryDark,
+private fun buildDarkColorScheme(accent: AppAccentTheme) = darkColorScheme(
+    primary = Color(accent.primaryDarkHex),
     onPrimary = OnTealPrimaryDark,
-    primaryContainer = TealContainerDark,
-    onPrimaryContainer = OnTealContainerDark,
+    primaryContainer = Color(accent.containerDarkHex),
+    onPrimaryContainer = Color(accent.onContainerDarkHex),
     secondary = SlateSecondaryDark,
     onSecondary = OnSlateSecondaryDark,
     secondaryContainer = SlateContainerDark,
@@ -137,6 +133,8 @@ enum class ThemePreference(val labelKk: String) {
 @Composable
 fun JumysKestesiTheme(
     themePreference: ThemePreference = ThemePreference.SYSTEM,
+    accentTheme: AppAccentTheme = AppAccentTheme.TEAL,
+    shiftTypeConfigs: Map<ShiftKind, ShiftTypeTimeConfig> = emptyMap(),
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themePreference) {
@@ -144,8 +142,19 @@ fun JumysKestesiTheme(
         ThemePreference.LIGHT -> false
         ThemePreference.DARK -> true
     }
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val shiftColors = if (darkTheme) DarkShiftColors else LightShiftColors
+    val colorScheme = if (darkTheme) buildDarkColorScheme(accentTheme) else buildLightColorScheme(accentTheme)
+    val palettes = ShiftKind.entries.associateWith { kind ->
+        val preset = shiftTypeConfigs[kind]?.colorPreset ?: ShiftColorPreset.defaultFor(kind)
+        preset.toPalette(darkTheme)
+    }
+    val icons = ShiftKind.entries.associateWith { kind ->
+        shiftTypeConfigs[kind]?.iconPreset ?: ShiftIconPreset.defaultFor(kind)
+    }
+    val shiftColors = ShiftThemeColors(
+        isDark = darkTheme,
+        palettes = palettes,
+        icons = icons,
+    )
 
     CompositionLocalProvider(LocalShiftColors provides shiftColors) {
         MaterialTheme(
