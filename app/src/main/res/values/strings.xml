@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Жұмыс кестесі</string>
+    <string name="nav_calendar">Күнтізбе</string>
+    <string name="nav_templates">Шаблондар</string>
+    <string name="nav_stats">Санақ</string>
+    <string name="nav_settings">Баптау</string>
+    <string name="reminder_channel_name">Ауысым еске салғыштары</string>
+    <string name="reminder_channel_desc">Алдағы жұмыс ауысымы туралы алдын ала хабарландыру</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "Жұмыс кестесі",
+  "description": "Ауысымдық жұмыс кестесі, дайын шаблондар (3 арқылы 1, 2/2, т.б.), сағаттар және табыс есебі.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
